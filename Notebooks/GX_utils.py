@@ -1,13 +1,4 @@
-"""
-Shared schemas, cleaning rules, graph-building logic and lakehouse I/O for the GX notebooks.
-
-Runs unchanged on three platforms:
-- Databricks Free Edition (serverless): Unity Catalog tables + a UC volume for files.
-  Used by GX_Preprocessing, GX_EDA, GX_MLlib and GX_Streaming.
-- Google Colab: local-mode PySpark with the GraphFrames package (not available on serverless).
-  Used by GX_GraphFrames.
-- Any other machine with PySpark + Java 17 (Linux/macOS/WSL): local mode, parquet "tables".
-"""
+"""Shared helpers for the GX notebooks (Databricks serverless, Google Colab or local PySpark)."""
 
 import os
 import shutil
@@ -33,8 +24,7 @@ RAW_FILES = ["mental_health.csv", "twitter_graph.csv"]
 if IS_DATABRICKS:
     RAW_DIR, WORK_DIR = f"{VOLUME_ROOT}/raw", VOLUME_ROOT
 elif IS_COLAB:
-    # Read the CSVs from the repo copy on Google Drive, but keep the (temporary) lakehouse on the
-    # Colab VM disk: Spark writes many small files, which is slow on the Drive mount.
+    # lakehouse on the Colab VM disk: faster than writing many small files into the repo folder
     RAW_DIR, WORK_DIR = REPO_DATASETS_DIR, "/content/lakehouse"
 else:
     RAW_DIR, WORK_DIR = REPO_DATASETS_DIR, os.path.join(REPO_ROOT, "lakehouse")
@@ -47,7 +37,6 @@ GRAPHFRAMES_VERSION = "0.10.0"  # keep in sync with the `graphframes-py` pip pac
 
 
 def graphframes_package() -> str:
-    """Maven coordinates of the GraphFrames JAR matching the installed Spark (3.x/Scala 2.12 or 4.x/Scala 2.13)."""
     if int(pyspark.__version__.split(".")[0]) >= 4:
         return f"io.graphframes:graphframes-spark4_2.13:{GRAPHFRAMES_VERSION}"
     return f"io.graphframes:graphframes-spark3_2.12:{GRAPHFRAMES_VERSION}"
@@ -79,7 +68,6 @@ def setup_storage(spark: SparkSession) -> None:
 
 
 def _copy_raw_files_to_volume() -> None:
-    """Land the raw CSVs in the UC volume from the repo's Datasets folder (Databricks Git folder), once."""
     os.makedirs(RAW_DIR, exist_ok=True)
     for filename in RAW_FILES:
         target, source = f"{RAW_DIR}/{filename}", os.path.join(REPO_DATASETS_DIR, filename)
@@ -105,7 +93,7 @@ def reset_path(path: str) -> None:
 
 
 def maybe_cache(df: DataFrame) -> DataFrame:
-    # Serverless compute does not support cache()/persist().
+    # serverless does not support cache()
     return df if IS_DATABRICKS else df.cache()
 
 
@@ -169,11 +157,8 @@ def read_twitter_graph_raw(spark: SparkSession) -> DataFrame:
 
 
 def normalize_twitter_id(c: Column) -> Column:
-    """
-    `Source` was exported as a float ('1.60741898676075e+18', '85249550.0') while `Destination`
-    keeps the exact integer, so raw strings never match. Both sides are reduced to the same
-    15-significant-digit integer key; IDs with <= 15 digits stay exact.
-    """
+    # Source was exported as a float (1.60741898676075e+18), Destination as an exact integer,
+    # so both are reduced to the same 15-significant-digit key.
     v = c.cast("double")
     exponent = F.floor(F.log10(v))
     scale = F.pow(F.lit(10.0), exponent - F.lit(14))
@@ -188,11 +173,6 @@ def is_scientific_notation(c: Column) -> Column:
 
 
 def build_graph_silver(bronze_twitter_graph: DataFrame) -> tuple[DataFrame, DataFrame]:
-    """
-    Raw relationships -> (silver_edges, silver_vertices).
-    Edges: repaired IDs, typed timestamp and a self-interaction flag.
-    Vertices: one row per account with first/last activity and its most recent profile snapshot.
-    """
     typed_graph = (bronze_twitter_graph
         .withColumn("src", normalize_twitter_id(F.col("Source")))
         .withColumn("dst", normalize_twitter_id(F.col("Destination")))
@@ -213,7 +193,7 @@ def build_graph_silver(bronze_twitter_graph: DataFrame) -> tuple[DataFrame, Data
         F.col("dst_joined").alias("joined_ts"))
     observations = src_side.unionByName(dst_side)
 
-    # Profile counts are snapshots taken at relationship time: keep the most recent one per account.
+    # follower counts are snapshots, so keep the most recent one per account
     latest_profile = (observations.filter(F.col("followers").isNotNull())
         .groupBy("id").agg(
             F.max_by("followers", "relationship_ts").alias("followers"),
@@ -228,11 +208,6 @@ def build_graph_silver(bronze_twitter_graph: DataFrame) -> tuple[DataFrame, Data
 
 
 def build_graph_gold(silver_edges: DataFrame, silver_vertices: DataFrame) -> tuple[DataFrame, DataFrame]:
-    """
-    Silver graph -> (gold_graph_edges, gold_account_features).
-    Edges: one weighted edge per (src, dst) pair, self-loops removed.
-    Accounts: profile + in/out degree, interaction volume, self-replies and account age.
-    """
     gold_graph_edges = (silver_edges.filter(~F.col("is_self_interaction"))
         .groupBy("src", "dst")
         .agg(F.count("*").alias("weight"),
