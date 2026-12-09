@@ -1,4 +1,4 @@
-"""Shared helpers for the GX notebooks (Databricks serverless, Google Colab or local PySpark)."""
+"""Shared helpers for the GY notebooks (Databricks serverless, Google Colab or local PySpark)."""
 
 import os
 import shutil
@@ -11,7 +11,7 @@ from pyspark.sql.types import DoubleType, LongType, StringType, StructField, Str
 IS_DATABRICKS = "DATABRICKS_RUNTIME_VERSION" in os.environ
 IS_COLAB = "COLAB_RELEASE_TAG" in os.environ or os.path.isdir("/content/drive")
 
-UC_CATALOG, UC_SCHEMA, UC_VOLUME = "workspace", "gx_project", "files"
+UC_CATALOG, UC_SCHEMA, UC_VOLUME = "workspace", "gy_project", "files"
 VOLUME_ROOT = f"/Volumes/{UC_CATALOG}/{UC_SCHEMA}/{UC_VOLUME}"
 try:
     _MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -48,7 +48,7 @@ def get_spark(app_name: str) -> SparkSession:
     spark = (
         SparkSession.builder.appName(app_name)
         .master("local[*]")
-        .config("spark.driver.memory", os.environ.get("GX_DRIVER_MEMORY", "8g"))
+        .config("spark.driver.memory", os.environ.get("GY_DRIVER_MEMORY", "8g"))
         .config("spark.sql.shuffle.partitions", "8")
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.ui.showConsoleProgress", "false")

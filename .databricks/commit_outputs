@@ -14,7 +14,7 @@
 # Uncomment the following pattern to include output for all notebooks
 **
  
-Notebooks/GX_Streaming.ipynb
-Notebooks/GX_MLlib.ipynb
-Notebooks/GX_EDA.ipynb
-Notebooks/GX_Preprocessing.ipynb
+Notebooks/GY_Streaming.ipynb
+Notebooks/GY_MLlib.ipynb
+Notebooks/GY_EDA.ipynb
+Notebooks/GY_Preprocessing.ipynb
