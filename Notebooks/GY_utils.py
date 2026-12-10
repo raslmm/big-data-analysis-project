@@ -38,9 +38,9 @@ DISTRESS_THRESHOLD = 0.3  # a post is flagged when P(Anxiety) + P(Depression) + 
 # Words that contain an emotion keyword without meaning that emotion ("encourage" contains "rage").
 # Posts labelled with that emotion because of these words have a suspect label.
 FALSE_KEYWORD_WORDS = {
-    "Anger": ["encourag", "courage"],
-    "Sadness": ["saddle", "crusade", "sadhana", "sadist", "disadvantag"],
-    "Positive": ["unhappy", "unloved"],
+    "Anger": ["encourag", "courage", "average", "coverage", "beverage", "garage", "storage", "leverage"],
+    "Sadness": ["saddle", "crusade", "sadhana", "sadist", "disadvantag", "sadie"],
+    "Positive": ["unhappy", "unloved", "discontent"],
 }
 
 GRAPHFRAMES_VERSION = "0.10.0"  # keep in sync with the `graphframes-py` pip package
