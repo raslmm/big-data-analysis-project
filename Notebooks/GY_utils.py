@@ -32,6 +32,8 @@ else:
 SEED = 42
 EMOTION_LABELS = ["Anger", "Anxiety", "Depression", "Neutral", "Positive", "Sadness"]
 DISTRESS_EMOTIONS = ["Anxiety", "Depression", "Sadness"]
+MAX_WORDS = 60  # the model reads only the first words of a post, so it cannot rely on post length
+DISTRESS_THRESHOLD = 0.3  # a post is flagged when P(Anxiety) + P(Depression) + P(Sadness) reaches this
 
 GRAPHFRAMES_VERSION = "0.10.0"  # keep in sync with the `graphframes-py` pip package
 
@@ -106,7 +108,10 @@ def table_location(layer: str, name: str) -> str:
 def write_table(df: DataFrame, layer: str, name: str, mode: str = "overwrite") -> str:
     target = table_location(layer, name)
     if IS_DATABRICKS:
-        df.write.mode(mode).option("overwriteSchema", "true").saveAsTable(target)
+        # the bronze tables keep the raw CSV headers (e.g. "Relationship Date (UTC)"),
+        # which Delta only accepts with column mapping enabled
+        df.write.mode(mode).option("overwriteSchema", "true") \
+            .option("delta.columnMapping.mode", "name").saveAsTable(target)
     else:
         df.write.mode(mode).parquet(target)
     print(f"saved {layer}/{name} -> {target}")
@@ -227,6 +232,10 @@ def build_graph_gold(silver_edges: DataFrame, silver_vertices: DataFrame) -> tup
         .fillna(0, ["out_degree", "out_interactions", "in_degree", "in_interactions", "self_replies"])
         .withColumn("account_age_days", F.datediff("last_seen_ts", "joined_ts")))
     return gold_graph_edges, gold_account_features
+
+
+def first_words(c: Column, n: int = MAX_WORDS) -> Column:
+    return F.array_join(F.slice(F.split(c, " "), 1, n), " ")
 
 
 def clean_text(c: Column) -> Column:
