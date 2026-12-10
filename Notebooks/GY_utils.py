@@ -35,6 +35,14 @@ DISTRESS_EMOTIONS = ["Anxiety", "Depression", "Sadness"]
 MAX_WORDS = 60  # the model reads only the first words of a post, so it cannot rely on post length
 DISTRESS_THRESHOLD = 0.3  # a post is flagged when P(Anxiety) + P(Depression) + P(Sadness) reaches this
 
+# Words that contain an emotion keyword without meaning that emotion ("encourage" contains "rage").
+# Posts labelled with that emotion because of these words have a suspect label.
+FALSE_KEYWORD_WORDS = {
+    "Anger": ["encourag", "courage"],
+    "Sadness": ["saddle", "crusade", "sadhana", "sadist", "disadvantag"],
+    "Positive": ["unhappy", "unloved"],
+}
+
 GRAPHFRAMES_VERSION = "0.10.0"  # keep in sync with the `graphframes-py` pip package
 
 
@@ -236,6 +244,14 @@ def build_graph_gold(silver_edges: DataFrame, silver_vertices: DataFrame) -> tup
 
 def first_words(c: Column, n: int = MAX_WORDS) -> Column:
     return F.array_join(F.slice(F.split(c, " "), 1, n), " ")
+
+
+def suspect_label(text: Column, emotion: Column) -> Column:
+    conditions = [(emotion == e) & text.rlike(r"\b(" + "|".join(words) + ")") for e, words in FALSE_KEYWORD_WORDS.items()]
+    result = conditions[0]
+    for condition in conditions[1:]:
+        result = result | condition
+    return result
 
 
 def clean_text(c: Column) -> Column:
